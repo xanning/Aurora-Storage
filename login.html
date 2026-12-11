@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One-time Google sign-in</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0e0f12; color: #e8e9ec; font: 15px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 24px 16px; gap: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  p { margin: 0; color: #9a9ca3; max-width: 640px; text-align: center; }
+  #gate { display: flex; gap: 8px; }
+  input { background: #17181c; border: 1px solid #2a2c33; color: inherit; padding: 10px 12px; border-radius: 8px; min-width: 240px; font: inherit; }
+  button { background: #e8e9ec; color: #0e0f12; border: 0; padding: 10px 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { min-height: 24px; color: #c8cad0; }
+  #status.ok { color: #6fdc8c; }
+  #status.err { color: #ff7b7b; }
+  #stage { display: none; width: 100%; max-width: 1280px; }
+  canvas { width: 100%; height: auto; background: #000; border: 1px solid #2a2c33; border-radius: 8px; outline: none; display: block; cursor: default; }
+  #stop { margin-top: 12px; background: #2a2c33; color: #e8e9ec; }
+</style>
+</head>
+<body>
+<h1>One-time Google sign-in</h1>
+<p>Sign in to the Google account that will hold the uploads. This happens once, you are controlling a browser running on the server. After it finishes everything else is automatic.</p>
+<div id="gate">
+  <input id="pw" type="password" placeholder="Service password" autocomplete="current-password">
+  <button id="go">Open browser</button>
+</div>
+<div id="status"></div>
+<div id="stage">
+  <canvas id="screen" tabindex="0" width="1280" height="860"></canvas>
+  <button id="stop">Cancel</button>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("screen");
+const g = canvas.getContext("2d");
+let token = null, es = null, rw = 1280, rh = 860;
+const queue = [];
+let sending = false;
+
+function status(text, cls) {
+  const s = $("status");
+  s.textContent = text;
+  s.className = cls || "";
+}
+
+async function start() {
+  $("go").disabled = true;
+  status("Starting the browser...");
+  try {
+    const r = await fetch("/api/login/start", { method: "POST", headers: { "X-Upload-Password": $("pw").value } });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || "could not start");
+    token = j.token;
+    $("gate").style.display = "none";
+    $("stage").style.display = "block";
+    connect();
+    canvas.focus();
+  } catch (e) {
+    status(e.message, "err");
+    $("go").disabled = false;
+  }
+}
+
+function connect() {
+  es = new EventSource("/api/login/stream?t=" + token);
+  es.addEventListener("frame", (e) => {
+    const f = JSON.parse(e.data);
+    rw = f.w; rh = f.h;
+    const img = new Image();
+    img.onload = () => {
+      if (canvas.width !== img.width || canvas.height !== img.height) {
+        canvas.width = img.width;
+        canvas.height = img.height;
+      }
+      g.drawImage(img, 0, 0);
+    };
+    img.src = "data:image/jpeg;base64," + f.d;
+  });
+  es.addEventListener("state", (e) => {
+    const s = JSON.parse(e.data);
+    const failed = /^Login failed/.test(s.text);
+    status(s.text, s.done ? (failed ? "err" : "ok") : "");
+    if (s.done) { es.close(); token = null; }
+  });
+  es.onerror = () => { if (token) status("Connection lost, reload the page and open the browser again", "err"); };
+}
+
+function pump() {
+  if (sending || !queue.length || !token) return;
+  sending = true;
+  const events = queue.splice(0, queue.length);
+  fetch("/api/login/input?t=" + token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ events }) })
+    .catch(() => {})
+    .finally(() => { sending = false; pump(); });
+}
+
+function push(ev) {
+  if (ev.t === "m" && ev.a === "move" && queue.length) {
+    const last = queue[queue.length - 1];
+    if (last.t === "m" && last.a === "move") { queue[queue.length - 1] = ev; pump(); return; }
+  }
+  queue.push(ev);
+  pump();
+}
+
+function mods(e) { return (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0); }
+
+function pos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * rw / r.width, y: (e.clientY - r.top) * rh / r.height };
+}
+
+canvas.addEventListener("mousemove", (e) => push({ t: "m", a: "move", ...pos(e), mod: mods(e) }));
+canvas.addEventListener("mousedown", (e) => { canvas.focus(); e.preventDefault(); push({ t: "m", a: "down", ...pos(e), b: e.button === 2 ? 2 : e.button === 1 ? 1 : 0, cc: e.detail || 1, mod: mods(e) }); });
+canvas.addEventListener("mouseup", (e) => { e.preventDefault(); push({ t: "m", a: "up", ...pos(e), b: e.button === 2 ? 2 : e.button === 1 ? 1 : 0, cc: e.detail || 1, mod: mods(e) }); });
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); push({ t: "m", a: "wheel", ...pos(e), dx: e.deltaX, dy: e.deltaY, mod: mods(e) }); }, { passive: false });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+function keyText(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return "";
+  if (e.key === "Enter") return "\r";
+  return e.key.length === 1 ? e.key : "";
+}
+
+canvas.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") return;
+  e.preventDefault();
+  push({ t: "k", a: "down", key: e.key, code: e.code, text: keyText(e), kc: e.keyCode, mod: mods(e) });
+});
+canvas.addEventListener("keyup", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") return;
+  e.preventDefault();
+  push({ t: "k", a: "up", key: e.key, code: e.code, text: "", kc: e.keyCode, mod: mods(e) });
+});
+document.addEventListener("paste", (e) => {
+  if (!token) return;
+  const text = (e.clipboardData || window.clipboardData).getData("text");
+  if (text) { e.preventDefault(); push({ t: "s", text }); }
+});
+
+$("go").addEventListener("click", start);
+$("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") start(); });
+$("stop").addEventListener("click", async () => {
+  if (token) await fetch("/api/login/stop?t=" + token, { method: "POST" }).catch(() => {});
+  if (es) es.close();
+  token = null;
+  $("stage").style.display = "none";
+  $("gate").style.display = "flex";
+  $("go").disabled = false;
+  status("Cancelled");
+});
+</script>
+</body>
+</html>

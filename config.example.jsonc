@@ -1,0 +1,118 @@
+{
+  "listen": "127.0.0.1:10260",
+  "base_dir": "/opt/aurora",
+  "password": "change-me",
+  "paths": {
+    "creds": "",
+    "gotohp_cli": "",
+    "gotohp_config": "",
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe"
+  },
+  "limits": {
+    "min_free_gb": 20,
+    "max_active_jobs": 2,
+    "creds_max_age_min": 60,
+    "max_body_kb": 64,
+    "max_header_len": 500,
+    "max_name_len": 120,
+    "auth_fail_delay_ms": 1000,
+    "space_check_mb": 64,
+    "space_reserve_mult": 2
+  },
+  "transfer": {
+    "chunk_mb": 32,
+    "download_workers": 10,
+    "piece_workers": 16,
+    "read_step_mb": 32,
+    "size_probe_workers": 32,
+    "upload_procs": 2,
+    "upload_batch": 8,
+    "upload_queue": 16,
+    "upload_linger_ms": 1000,
+    "upload_attempts": 6,
+    "upload_retry_base_sec": 3,
+    "upload_retry_step_sec": 3,
+    "gotohp_threads": 8,
+    "album_batch": 150,
+    "verify_attempts": 8,
+    "verify_interval_sec": 4,
+    "cover_px": 5000,
+    "wrap_base": "https://putyourcfworker.org/upload/", // You need cf worker because the segments will not have CORS, so you need a cf worker to proxy them so they play in browser
+    "album_prefix": "aurora-"
+  },
+  "http": {
+    "user_agent": "Mozilla/5.0",
+    "ipv4_only": true,
+    "dial_timeout_sec": 30,
+    "tls_timeout_sec": 20,
+    "header_timeout_sec": 120,
+    "idle_timeout_sec": 60,
+    "max_idle_conns": 256,
+    "max_idle_per_host": 64,
+    "fetch_timeout_sec": 60,
+    "range_timeout_sec": 300,
+    "size_timeout_sec": 120,
+    "rpc_timeout_sec": 300,
+    "range_retries": 6,
+    "size_retries": 4,
+    "gotohp_retries": 3,
+    "retry_max_backoff_sec": 20,
+    "server_read_header_timeout_sec": 30,
+    "server_shutdown_timeout_sec": 5
+  },
+  "remux": {
+    "segment_sec": 6,
+    "fallback_bandwidth": 4000000,
+    "fallback_width": 1280,
+    "fallback_height": 720
+  },
+  "jobs": {
+    "log_keep": 60,
+    "log_tail": 25,
+    "weights": {
+      "mirror": { "fetch": 0, "prep": 3, "transfer": 92, "finish": 5 },
+      "upload": { "fetch": 0, "prep": 8, "transfer": 87, "finish": 5 },
+      "link": { "fetch": 25, "prep": 5, "transfer": 65, "finish": 5 }
+    }
+  },
+  "renew": {
+    "enabled": true,
+    "interval_min": 30,
+    "retry_sec": 300,
+    "chrome_path": "",
+    "profile_dir": "",
+    "headless": false,
+    "no_sandbox": false,
+    "xvfb": true,
+    "xvfb_path": "Xvfb",
+    "xvfb_display": ":97",
+    "xvfb_wait_ms": 1000,
+    "page_timeout_sec": 60,
+    "settle_ms": 6000,
+    "capture_wait_sec": 10,
+    "nudge_wait_sec": 4,
+    "login_timeout_min": 10,
+    "window_width": 1280,
+    "window_height": 860,
+    "locale": "en-US"
+  },
+  "login": {
+    "headless": false,
+    "frame_quality": 60,
+    "every_nth_frame": 1,
+    "poll_ms": 1000,
+    "onboarding_steps": 8,
+    "onboarding_wait_ms": 2500,
+    "max_input_kb": 64,
+    "close_delay_ms": 2000
+  },
+  "gotohp": {
+    "auto_download": true,
+    "version": "v0.11.0",
+    "base_url": "https://github.com/xob0t/gotohp/releases/download",
+    "download_timeout_sec": 300,
+    "use_quota": false, // do not make this true because when this is false it will be unlimited storage with Pixel
+    "saver": false // do not make this true because if you do itll compress or smth
+  }
+}
